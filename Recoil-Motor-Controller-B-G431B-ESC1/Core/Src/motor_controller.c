@@ -6,7 +6,9 @@
  */
 
 #include "motor_controller.h"
-
+#include "logger.h"
+#include <string.h>
+#include <stdio.h>
 
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc2;
@@ -32,6 +34,7 @@ void MotorController_init(MotorController *controller) {
 
   controller->device_id = DEVICE_CAN_ID;
   controller->firmware_version = FIRMWARE_VERSION;
+  controller->log_requested = false;  //added by Glen Browne
 
   HAL_StatusTypeDef status = HAL_OK;
   uint32_t init_error_step = 0;
@@ -596,12 +599,17 @@ void MotorController_runCalibrationSequence(MotorController *controller) {
 }
 
 void MotorController_handleCANMessage(MotorController *controller, CAN_Frame *rx_frame) {
-  uint16_t device_id = (rx_frame->id) & 0b1111111;
+  uint16_t func_id = (rx_frame->id) >> 7;
+  uint16_t device_id;
+  bool pdo5_tx = false; //false: rx, true:tx
+  if (func_id == FUNC_TX_OR_RX_PDO_5){
+	  pdo5_tx = rx_frame->id & 0b0000000001000000; //true if 7th bit is 1
+	  device_id = (rx_frame->id) & 0b0111111;  //MSB not part of node_id in PDO5 - it determines RX from TX: 0=RX 1=TX
+  }
+  else device_id = (rx_frame->id) & 0b1111111;
   if (device_id && device_id != controller->device_id) {
     return;
   }
-
-  uint16_t func_id = (rx_frame->id) >> 7;
 
   CAN_Frame tx_frame;
   tx_frame.id = controller->device_id;
@@ -659,6 +667,27 @@ void MotorController_handleCANMessage(MotorController *controller, CAN_Frame *rx
     case FUNC_RECEIVE_PDO_4:
       // fast-frame transmit-only
       break;
+
+      //Start of PD05 added by Glen Browne
+    case FUNC_TX_OR_RX_PDO_5: //send logging data if message received commanding log transmission
+        if (pdo5_tx){return;}
+        if (rx_frame->size < 1) {
+            return;
+        }
+        uint8_t pdo5_command = rx_frame->data[0]; //
+        if ((pdo5_command == LOG_START)&&(!controller->log_requested)){
+        	Logger_setLoggingEnabled(true); //starts logging in logger.c
+        }
+        else if(pdo5_command == LOG_STOP){
+        	Logger_setLoggingEnabled(false); //stops logging in logger.c
+        }
+        else if(pdo5_command == LOG_TRANSMIT){
+        Logger_setLoggingEnabled(false);
+        controller->log_requested = true; //runs transmission from app.c main loop so as not to block handleCANMessage()
+        }
+        return;
+      //End of PD05 added by Glen Browne
+
 
     case FUNC_FLASH:
       if (*((uint8_t *)rx_frame->data) == 1) {
@@ -739,3 +768,108 @@ void MotorController_handleSDO(MotorController *controller, CAN_Frame *rx_frame,
   }
 }
 
+void MotorController_transmitLog(MotorController *controller)
+{
+    static uint16_t sample_index = 0;
+    static uint8_t field_index = LOGDATA_POSITION_TARGET;
+
+    if (!controller->log_requested) {
+        return;
+    }
+
+    // Retrieve a sample from logger.c.
+
+    ControlSample sample;
+
+    if (!Logger_getSample(sample_index, &sample)) {
+        sample_index = 0;
+        field_index = LOGDATA_POSITION_TARGET;
+        controller->log_requested = false;
+        return;
+    }
+
+    // Select the field to transmit.
+
+    float value;
+
+    switch (field_index) {
+        case LOGDATA_POSITION_TARGET:
+            value = sample.position_target;
+            break;
+
+        case LOGDATA_POSITION_SETPOINT:
+            value = sample.position_setpoint;
+            break;
+
+        case LOGDATA_POSITION_MEASURED:
+            value = sample.position_measured;
+            break;
+
+        case LOGDATA_VELOCITY_MEASURED:
+            value = sample.velocity_measured;
+            break;
+
+        case LOGDATA_TORQUE_COMMAND:
+            value = sample.torque_command;
+            break;
+
+        default:
+            return;
+    }
+
+    // Construct the PDO 5 CAN frame.
+
+    CAN_Frame tx_frame = {0};
+
+    tx_frame.id = (FUNC_TX_OR_RX_PDO_5 << 7)
+                  | controller->device_id
+                  | 0b1000000;
+
+    tx_frame.id_type = CAN_ID_STANDARD;
+    tx_frame.frame_type = CAN_FRAME_DATA;
+    tx_frame.size = 8;
+
+    // Populate the CAN payload.
+
+    tx_frame.data[0] = (uint8_t)(sample_index & 0xFF);  //these 2 lines split the 16bit index into two uint8_t
+    tx_frame.data[1] = (uint8_t)(sample_index >> 8);
+    tx_frame.data[2] = field_index; //uint8
+    tx_frame.data[3] = 0;   //reserved - nothing here, just padding for now
+
+    memcpy(&tx_frame.data[4], &value, sizeof(float));  //32-bit float data point from data[4] to data[7]
+
+    // Attempt transmission inside a critical section.
+
+    uint32_t primask = __get_PRIMASK();
+
+    __disable_irq();
+
+    HAL_StatusTypeDef status = HAL_BUSY;
+
+    if (HAL_FDCAN_GetTxFifoFreeLevel(&hfdcan1) >= 2) {
+        status = CAN_putTxFrame(&hfdcan1, &tx_frame);
+    }
+
+    __set_PRIMASK(primask);
+
+    // Advance only if the frame was successfully queued.
+
+    if (status == HAL_OK) {
+
+        if (field_index == LOGDATA_TORQUE_COMMAND) {
+            field_index = LOGDATA_POSITION_TARGET;
+            sample_index++;
+        }
+        else {
+            field_index++;
+        }
+
+        // Check whether transmission is complete.
+
+        if (sample_index >= Logger_getSampleCount()) {
+            sample_index = 0;
+            field_index = LOGDATA_POSITION_TARGET;
+            controller->log_requested = false;
+        }
+    }
+}

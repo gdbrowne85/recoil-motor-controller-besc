@@ -133,6 +133,7 @@ float APP_getUserPot() {
 
 void APP_main() {
   MotorController_updateService(&controller);
+  MotorController_transmitLog(&controller);
 
 //  if (APP_getUserButton()) {
 //    MotorController_setMode(&controller, MODE_CALIBRATION);

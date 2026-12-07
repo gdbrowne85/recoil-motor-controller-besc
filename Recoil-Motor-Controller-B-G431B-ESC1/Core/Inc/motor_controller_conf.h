@@ -3,7 +3,9 @@
  *
  *  Created on: Sep 8, 2022
  *      Author: TK
+ *      Glen Browne added PDO5 for logging Nov 29, 2026
  */
+
 
 #ifndef INC_MOTOR_CONTROLLER_CONF_H_
 #define INC_MOTOR_CONTROLLER_CONF_H_
@@ -25,20 +27,20 @@
  * The CAN ID is a unique identifier for the device on the CAN bus.
  * The value should be set in range [1, 63].
  */
-#define DEVICE_CAN_ID                   1
+#define DEVICE_CAN_ID                   8 //
 
 /**
  * First Time Bootup Flag:
  * If this is the first time the device is programmed, set this flag to 1 to configure Flash option byte.
  */
-#define FIRST_TIME_BOOTUP               0             // Set to 1 for the first-time bootup routine, 0 for normal operation
+#define FIRST_TIME_BOOTUP               0  // Set to 1 for the first-time bootup routine, 0 for normal operation
 
 
-/**
+/*
  * Load ID from Flash Flag:
  * This flag specifies whether the device should load the ID configuration from Flash memory.
  */
-#define LOAD_ID_FROM_FLASH              1             // Set to 1 to load ID config from Flash, 0 to load default values
+#define LOAD_ID_FROM_FLASH              1 // Set to 1 to load ID config from Flash, 0 to load default values
 
 /**
  * Load Config from Flash Flag:
@@ -59,7 +61,7 @@
  * This flag controls whether the safety watchdog feature is enabled or disabled.
  * The safety watchdog is used for timeout monitoring.
  */
-#define SAFETY_WATCHDOG_ENABLED         1             // Set to 1 to enable safety watchdog
+#define SAFETY_WATCHDOG_ENABLED         0             // Set to 1 to enable safety watchdog
 
 
 /** ======== Encoder Configuration ======== **/
@@ -68,8 +70,8 @@
 
 /** ======== Motor Selection ======== **/
 
-#define MOTORPROFILE_MAD_M6C12_150KV
-//#define MOTORPROFILE_MAD_5010_110KV
+//#define MOTORPROFILE_MAD_M6C12_150KV
+#define MOTORPROFILE_MAD_5010_110KV
 //#define MOTORPROFILE_MAD_5010_310KV
 //#define MOTORPROFILE_MAD_5010_370KV
 
@@ -77,7 +79,7 @@
 #define MOTOR_PHASE_ORDER               +1
 
 // nominal bus voltage (V)
-#define NOMINAL_BUS_VOLTAGE             12.f
+#define NOMINAL_BUS_VOLTAGE             19.f
 
 
 /** ======== Timing Configuration ======== **/
@@ -172,6 +174,7 @@ typedef enum {
   FUNC_RECEIVE_PDO_3            = 0b1000U,
   FUNC_TRANSMIT_PDO_4           = 0b1001U,
   FUNC_RECEIVE_PDO_4            = 0b1010U,
+  FUNC_TX_OR_RX_PDO_5			= 0b1111U, //added for logger. Use MSBit of node id for Rx/Tx.  Rx = 0, Tx = 1.  Remaining 6 bits are motor controller node ID.
   FUNC_TRANSMIT_SDO             = 0b1011U,
   FUNC_RECEIVE_SDO              = 0b1100U,
   FUNC_FLASH                    = 0b1101U,

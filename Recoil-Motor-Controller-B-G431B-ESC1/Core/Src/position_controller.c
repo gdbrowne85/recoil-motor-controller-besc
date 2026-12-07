@@ -6,6 +6,7 @@
 */
 
 #include "position_controller.h"
+#include "logger.h"
 
 HAL_StatusTypeDef PositionController_init(PositionController *controller) {
   controller->update_counter = 0;
@@ -107,4 +108,15 @@ void PositionController_update(PositionController *controller, Mode mode) {
       torque_target_filtered,
       -controller->torque_limit,
       controller->torque_limit);
+  if (Logger_getLoggingEnabled()) {
+      ControlSample sample;
+
+      sample.position_target = controller->position_target;
+      sample.position_setpoint = controller->position_setpoint;
+      sample.position_measured = controller->position_measured;
+      sample.velocity_measured = controller->velocity_measured;
+      sample.torque_command = controller->torque_setpoint;
+
+      Logger_record(sample);
+  }
 }

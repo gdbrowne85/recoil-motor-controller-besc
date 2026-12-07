@@ -31,6 +31,13 @@ typedef enum {
 } CAN_FrameType;
 /** @} */
 
+//Added by Glen Browne
+typedef enum {
+    LOG_START    = 0x01,
+    LOG_STOP     = 0x02,
+    LOG_TRANSMIT = 0x03
+} LoggerCommand;
+// End of added by Glen Browne
 
 /**
  * @brief CAN frame structure.

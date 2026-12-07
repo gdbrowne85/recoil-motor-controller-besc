@@ -3,6 +3,7 @@
  *
  *  Created on: Aug 25, 2022
  *      Author: TK
+ *      logging flag added by Glen Browne Nov 29, 2026
  */
 
 #ifndef INC_MOTOR_CONTROLLER_H_
@@ -19,6 +20,7 @@
 #include "position_controller.h"
 #include "powerstage.h"
 
+#include <stdbool.h>
 
 #define FLASH_CONFIG_ADDRESS    0x0801F800U  // Bank 1, Page 63
 #define FLASH_CONFIG_BANK       FLASH_BANK_1
@@ -44,6 +46,7 @@ typedef struct {
   PowerStage          powerstage;
   Motor               motor;
   Encoder             encoder;
+  volatile bool  log_requested;   // added by Glen Browne
 } MotorController;
 
 /**
@@ -112,5 +115,7 @@ void MotorController_handleCANMessage(MotorController *controller, CAN_Frame *rx
 void MotorController_handleNMT(MotorController *controller, CAN_Frame *rx_frame);
 
 void MotorController_handleSDO(MotorController *controller, CAN_Frame *rx_frame, CAN_Frame *tx_frame);
+
+void MotorController_transmitLog(MotorController *controller);  //Added by Glen Browne
 
 #endif /* INC_MOTOR_CONTROLLER_H_ */
